@@ -26,6 +26,14 @@ App(
 )
 
 App(
+    appid="cli_agent",
+    apptype=FlipperAppType.PLUGIN,
+    entry_point="cli_agent_ep",
+    requires=["cli"],
+    sources=["commands/agent.c"],
+)
+
+App(
     appid="cli_hello_world",
     apptype=FlipperAppType.PLUGIN,
     entry_point="cli_hello_world_ep",

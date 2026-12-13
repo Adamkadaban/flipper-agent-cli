@@ -10,6 +10,9 @@
 [![Discord Server](https://img.shields.io/discord/937479784148115456?style=flat&logo=discord&label=Discord&color=%237289DA&link=https%3A%2F%2Fdiscord.unleashedflip.com%2F)](https://discord.unleashedflip.com)
 
 # Flipper Zero Unleashed Firmware
+
+**Looking for this fork's agent API?** The [headless scripting guide](tools/flipper-agent/README.md) covers the Python library, CLI, MCP server and optional diagnostics plugin.
+
 This firmware is a fork of the original (OFW) version of [flipperdevices/flipperzero-firmware](https://github.com/flipperdevices/flipperzero-firmware) and represents the **most stable** custom build, incorporating **new features** and **improvements** to the original components while remaining **fully compatible** with the API and applications of the original firmware.
 
 > [!WARNING]
