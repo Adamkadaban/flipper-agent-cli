@@ -153,8 +153,47 @@ def _parse_info(raw: str) -> dict[str, str]:
     return fields
 
 
-def bridge_status(port: str | None = None) -> dict:
-    """Query the optional agent CLI plugin. No requests are sent without its greeting."""
+class AgentBridge:
+    def __init__(self, cli: _Console, methods: list[str]):
+        self._cli = cli
+        self._methods = frozenset(methods)
+        self._in_sync = True
+
+    def call(self, method: str) -> dict:
+        if method not in ("status", "nfc.emulate.start", "nfc.emulate.stop", "nfc.apdu.events"):
+            raise ValueError(f"Unknown agent method: {method}")
+        return self._request(method)
+
+    def _request(self, method: str) -> dict:
+        if not self._in_sync:
+            raise FramingError("Agent session is not synchronized")
+        if method not in self._methods:
+            raise DeviceError(f"Installed agent plugin does not advertise {method}")
+        self._in_sync = False
+        self._cli.port.write(json.dumps(method).encode("ascii") + b"\n")
+        try:
+            reply = json.loads(self._cli.until(EOL))
+        except ValueError as exc:
+            raise FramingError("Invalid JSON from agent plugin") from exc
+        if not isinstance(reply, dict):
+            raise FramingError("Expected an object from agent plugin")
+        self._in_sync = True
+        if "error" in reply:
+            raise DeviceError(f"Agent plugin: {reply['error']}")
+        return reply
+
+    def close(self) -> None:
+        if self._in_sync:
+            try:
+                if self._request("exit") != {"closed": True} or self._cli.finish():
+                    raise DeviceError("Bridge did not close normally")
+            finally:
+                self._in_sync = False
+
+
+@contextmanager
+def agent_bridge(port: str | None = None):
+    """Keep the plugin and its radio session alive across JSON requests."""
     with _connection(port) as cli:
         cli.begin("agent")
         hello = cli.until(EOL)
@@ -164,12 +203,31 @@ def bridge_status(port: str | None = None) -> dict:
             raise DeviceError("No compatible agent plugin on this firmware") from exc
         if not isinstance(greeting, dict) or greeting.get("bridge") != 1:
             raise DeviceError("Unexpected bridge version")
-        cli.port.write(b'"status"\n')
-        status = json.loads(cli.until(EOL))
-        cli.port.write(b'"exit"\n')
-        if json.loads(cli.until(EOL)) != {"closed": True} or cli.finish():
-            raise DeviceError("Bridge did not close normally")
-        if not isinstance(status, dict) or "free_heap_bytes" not in status:
+        methods = greeting.get("methods")
+        if (
+            not isinstance(methods, list)
+            or not all(isinstance(method, str) for method in methods)
+            or "exit" not in methods
+        ):
+            raise DeviceError("Invalid bridge method list")
+        bridge = AgentBridge(cli, methods)
+        try:
+            yield bridge
+        finally:
+            original = sys.exception()
+            try:
+                bridge.close()
+            except (DeviceError, OSError) as exc:
+                if original is None:
+                    raise
+                original.add_note(f"Bridge cleanup failed: {exc}")
+
+
+def bridge_status(port: str | None = None) -> dict:
+    """Query telemetry from the optional agent CLI plugin."""
+    with agent_bridge(port) as bridge:
+        status = bridge.call("status")
+        if "free_heap_bytes" not in status:
             raise DeviceError(f"Invalid bridge status: {status!r}")
         return status
 

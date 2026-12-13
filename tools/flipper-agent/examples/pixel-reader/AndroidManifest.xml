@@ -1,0 +1,10 @@
+<manifest xmlns:android="http://schemas.android.com/apk/res/android"
+    package="org.flipperagent.demoreader">
+    <uses-sdk android:minSdkVersion="26" android:targetSdkVersion="35" />
+    <uses-permission android:name="android.permission.NFC" />
+    <uses-feature android:name="android.hardware.nfc" android:required="true" />
+    <application android:label="Flipper Demo Reader" android:testOnly="true"
+        android:allowBackup="false" android:theme="@android:style/Theme.Translucent.NoTitleBar">
+        <activity android:name=".Reader" android:exported="true" />
+    </application>
+</manifest>

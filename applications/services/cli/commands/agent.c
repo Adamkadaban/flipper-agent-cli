@@ -1,4 +1,5 @@
 #include "../cli_main_commands.h"
+#include "agent/agent_nfc.h"
 #include <power/power_service/power.h>
 
 static void agent_send(PipeSide* pipe, const char* text) {
@@ -30,7 +31,11 @@ static void execute(PipeSide* pipe, FuriString* args, void* context) {
         return;
     }
 
-    agent_send(pipe, "{\"bridge\":1,\"methods\":[\"status\",\"exit\"]}\r\n");
+    AgentNfc* demo = agent_nfc_alloc();
+    agent_send(
+        pipe,
+        "{\"bridge\":1,\"methods\":[\"status\",\"nfc.emulate.start\",\"nfc.emulate.stop\","
+        "\"nfc.apdu.events\",\"exit\"]}\r\n");
     char line[32];
     size_t size = 0;
     bool invalid = false;
@@ -49,6 +54,12 @@ static void execute(PipeSide* pipe, FuriString* args, void* context) {
         line[size] = '\0';
         if(!invalid && strcmp(line, "\"status\"") == 0) {
             agent_status(pipe);
+        } else if(!invalid && strcmp(line, "\"nfc.emulate.start\"") == 0) {
+            agent_nfc_start(demo, pipe);
+        } else if(!invalid && strcmp(line, "\"nfc.emulate.stop\"") == 0) {
+            agent_nfc_stop(demo, pipe);
+        } else if(!invalid && strcmp(line, "\"nfc.apdu.events\"") == 0) {
+            agent_nfc_events(demo, pipe);
         } else if(!invalid && strcmp(line, "\"exit\"") == 0) {
             agent_send(pipe, "{\"closed\":true}\r\n");
             break;
@@ -58,6 +69,7 @@ static void execute(PipeSide* pipe, FuriString* args, void* context) {
         size = 0;
         invalid = false;
     }
+    agent_nfc_free(demo);
 }
 
 CLI_COMMAND_INTERFACE(agent, execute, CliCommandFlagParallelSafe, 1536, CLI_APPID);

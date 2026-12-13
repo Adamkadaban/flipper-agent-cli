@@ -30,7 +30,7 @@ App(
     apptype=FlipperAppType.PLUGIN,
     entry_point="cli_agent_ep",
     requires=["cli"],
-    sources=["commands/agent.c"],
+    sources=["commands/agent.c", "commands/agent/*.c"],
 )
 
 App(

@@ -145,11 +145,16 @@ def _reply(cli: _Console, path: str, token: str) -> object:
     return value["result"]
 
 
+def validate_method(method: str) -> str:
+    if not re.fullmatch(r"[a-z][a-z0-9_]{0,31}", method):
+        raise ValueError("Invalid native method name")
+    return method
+
+
 def native_call(
     app: NativeApp, method: str, *, port: str | None = None, timeout: float = 5
 ) -> object:
-    if not re.fullmatch(r"[a-z][a-z0-9_]{0,31}", method):
-        raise ValueError("Invalid native method name")
+    validate_method(method)
     if not 0 < timeout <= 30:
         raise ValueError("Native timeout must be greater than zero and at most 30 seconds")
     token = secrets.token_hex(12)

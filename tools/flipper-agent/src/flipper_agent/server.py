@@ -3,10 +3,18 @@ from typing import Any
 from mcp.server.fastmcp import FastMCP
 
 from .device import device_info, run_script
-from .native import NativeApp, native_call
+from .native import NativeApp, native_call, validate_method
 
 
-def make_server(port: str | None, source: str | None, app: NativeApp | None = None) -> FastMCP:
+def make_server(
+    port: str | None,
+    source: str | None,
+    app: NativeApp | None = None,
+    native_methods: tuple[str, ...] = (),
+) -> FastMCP:
+    allowed = frozenset(validate_method(method) for method in native_methods)
+    if allowed and app is None:
+        raise ValueError("--native-method requires an approved native app")
     server = FastMCP("flipper-agent")
 
     @server.tool()
@@ -32,5 +40,15 @@ def make_server(port: str | None, source: str | None, app: NativeApp | None = No
         def native_status() -> dict[str, Any]:
             """Read status from the operator-approved native app."""
             return {"result": native_call(app, "status", port=port)}
+
+        if allowed:
+
+            @server.tool(
+                description=f"Call an approved native method: {', '.join(sorted(allowed))}"
+            )
+            def native_invoke(method: str) -> dict[str, Any]:
+                if method not in allowed:
+                    raise ValueError("Native method is not approved")
+                return {"result": native_call(app, method, port=port)}
 
     return server

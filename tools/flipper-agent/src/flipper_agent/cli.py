@@ -3,7 +3,7 @@ import json
 import sys
 from pathlib import Path
 
-from .device import MAX_SOURCE, DeviceError, bridge_status, device_info, run_script
+from .device import MAX_SOURCE, DeviceError, agent_bridge, bridge_status, device_info, run_script
 from .native import NativeApp, native_call
 
 
@@ -23,6 +23,7 @@ def main() -> int:
     commands = parser.add_subparsers(dest="command", required=True)
     commands.add_parser("info", help="Read device and firmware versions as JSON")
     commands.add_parser("status", help="Query telemetry from the optional agent-097 CLI plugin")
+    commands.add_parser("bridge", help="Send JSON method strings on stdin, one per line")
     native = commands.add_parser(
         "native", help="Install an approved FAP and call a one-shot method"
     )
@@ -39,6 +40,12 @@ def main() -> int:
     mcp.add_argument("--script", type=Path, help="Snapshot one trusted script to expose as a tool")
     mcp.add_argument("--native", type=Path, help="Snapshot one reviewed native diagnostics FAP")
     mcp.add_argument("--sha256", help="Approved FAP digest (required with --native)")
+    mcp.add_argument(
+        "--native-method",
+        action="append",
+        default=[],
+        help="Expose an additional approved FAP method",
+    )
     args = parser.parse_args()
     try:
         if args.command == "mcp":
@@ -48,10 +55,18 @@ def main() -> int:
             if bool(args.native) != bool(args.sha256):
                 raise ValueError("--native and --sha256 must be supplied together")
             app = NativeApp.load(args.native, args.sha256) if args.native else None
-            make_server(args.port, source, app).run(transport="stdio")
+            make_server(args.port, source, app, tuple(args.native_method)).run(transport="stdio")
             return 0
         if args.command == "info":
             result = device_info(args.port)
+        elif args.command == "bridge":
+            with agent_bridge(args.port) as bridge:
+                for line in sys.stdin:
+                    method = json.loads(line)
+                    if not isinstance(method, str):
+                        raise ValueError("Expected a JSON method string")
+                    print(json.dumps(bridge.call(method)), flush=True)
+            return 0
         elif args.command == "status":
             result = bridge_status(args.port)
         elif args.command == "native":

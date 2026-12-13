@@ -60,6 +60,50 @@ def test_excessive_input_rejected_before_usb(monkeypatch):
     connect.assert_not_called()
 
 
+def test_bridge_keeps_session_between_demo_calls(monkeypatch):
+    cli = Mock()
+    methods = ["nfc.emulate.start", "nfc.apdu.events", "nfc.emulate.stop"]
+    cli.until.side_effect = [
+        b'{"bridge":1,"methods":["exit","nfc.emulate.start","nfc.apdu.events","nfc.emulate.stop"]}',
+        b'{"active":true}',
+        b'{"events":[],"dropped":0}',
+        b'{"active":false}',
+        b'{"closed":true}',
+    ]
+    cli.finish.return_value = ""
+    monkeypatch.setattr(device, "_connection", lambda port: nullcontext(cli))
+    with device.agent_bridge() as bridge:
+        assert [bridge.call(m) for m in methods] == [
+            {"active": True},
+            {"events": [], "dropped": 0},
+            {"active": False},
+        ]
+    cli.begin.assert_called_once_with("agent")
+    assert [c.args[0] for c in cli.port.write.call_args_list] == [
+        f'"{m}"\n'.encode() for m in [*methods, "exit"]
+    ]
+
+
+def test_old_plugin_closed_without_transmitting_new_method(monkeypatch):
+    cli = Mock()
+    cli.until.side_effect = [b'{"bridge":1,"methods":["status","exit"]}', b'{"closed":true}']
+    cli.finish.return_value = ""
+    monkeypatch.setattr(device, "_connection", lambda port: nullcontext(cli))
+    with pytest.raises(device.DeviceError, match="does not advertise"):
+        with device.agent_bridge() as bridge:
+            bridge.call("nfc.emulate.start")
+    cli.port.write.assert_called_once_with(b'"exit"\n')
+
+
+def test_lost_bridge_framing_does_not_send_exit(monkeypatch):
+    cli = Mock()
+    cli.until.side_effect = [b'{"bridge":1,"methods":["status","exit"]}', b"not-json"]
+    monkeypatch.setattr(device, "_connection", lambda port: nullcontext(cli))
+    with pytest.raises(device.FramingError):
+        device.bridge_status()
+    cli.port.write.assert_called_once_with(b'"status"\n')
+
+
 @pytest.mark.skipif(os.getenv("FLIPPER_TEST_USB") != "1", reason="requires an idle USB Flipper")
 def test_real_device_round_trip():
     args = {'escaped"key': ["a\x00b", "caf\u00e9", "\\\n\t", False, None, -5]}
