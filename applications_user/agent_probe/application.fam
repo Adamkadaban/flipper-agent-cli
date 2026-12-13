@@ -1,0 +1,8 @@
+App(
+    appid="agent_probe",
+    name="Agent Probe",
+    apptype=FlipperAppType.EXTERNAL,
+    entry_point="agent_probe_main",
+    stack_size=2048,
+    fap_category="Tools",
+)

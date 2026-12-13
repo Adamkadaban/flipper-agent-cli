@@ -89,6 +89,16 @@ class _Console:
         self.begin(cmd)
         return self.finish()
 
+    def exact(self, count: int, timeout: float = 4) -> bytes:
+        deadline = time.monotonic() + timeout
+        while len(self.pending) < count:
+            if time.monotonic() >= deadline:
+                raise FramingError("Timed out inside counted USB response")
+            self.pending.extend(self.port.read(min(1024, count - len(self.pending))))
+        data = bytes(self.pending[:count])
+        del self.pending[:count]
+        return data
+
     def upload(self, path: str, data: bytes) -> None:
         for start in range(0, len(data), 1024):
             chunk = data[start : start + 1024]
@@ -101,7 +111,7 @@ class _Console:
                 raise DeviceError(f"Upload failed: {message}")
         checksum = self.command(f"storage md5 {path}")
         if checksum.lower() != hashlib.md5(data, usedforsecurity=False).hexdigest():
-            raise DeviceError(f"Uploaded script failed integrity check: {checksum}")
+            raise DeviceError(f"Uploaded file failed integrity check: {checksum}")
 
 
 @contextmanager
@@ -121,9 +131,13 @@ def _connection(port: str | None):
 def device_info(port: str | None = None) -> dict[str, str]:
     """Return firmware and API versions, not the device's UID or Bluetooth address."""
     with _connection(port) as cli:
-        raw = cli.command("info device")
+        return _parse_info(cli.command("info device"))
+
+
+def _parse_info(raw: str) -> dict[str, str]:
     allowed = {
         "hardware.model",
+        "hardware.target",
         "firmware.version",
         "firmware.commit.hash",
         "firmware.api.major",

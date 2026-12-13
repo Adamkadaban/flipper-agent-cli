@@ -6,6 +6,7 @@ requires-python = ">=3.11"
 readme = "README.md"
 dependencies = [
     "mcp>=1.12,<2",
+    "pyelftools>=0.33",
     "pyserial>=3.5",
 ]
 
